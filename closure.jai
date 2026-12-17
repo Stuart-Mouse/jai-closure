@@ -233,7 +233,6 @@ make_closure :: ($procedure: Code, $captures: Code, $loc := #caller_location) ->
     
     status, root_type := get_root_type(procedure);
     if status != .SUCCESS {
-        // TODO: This should really be a compiler_report and assert false kind of situation...
         compiler_report("Unable to infer the type of 'procedure' from the given code. Parameter 'procedure' must be the code_of() of a polymorphic procedure whose first parameter is a *$T.", loc);
         return false;
     }
@@ -384,7 +383,7 @@ call :: ($closure: Code, $Caller_Type := void) -> $R #modify {
 
 // Maybe one could argue that this is more added complexity than it's really worth, but it does make the syntax for calling a closure considerably nicer.
 // The basic idea here is very similar to the decompose macro from tuple.jai, where we return a macro from another macro to handle the variation in argument / return value counts across different Closure types.
-Closure_Caller :: struct(Closure_Type: Type) {
+Closure_Caller :: struct(Closure_Type: Type) #type_info_none {
     // NOTE: Call_Macro_Type_After_Bake must remain the first member here so that we access it validly in the #modify for `call`.
     Call_Macro_Type_After_Bake :: type_of(#bake_arguments __call_macro__(closure_expression = Closure_Type.{}));
     
@@ -407,6 +406,8 @@ Closure_Caller :: struct(Closure_Type: Type) {
         return types;
     }
     
+    // TODO: Ideally, we could just generate this based on the given procedure code in make-closure and then use this as the parameter for Closure instead of the polymorphic Base_Procedure_Type.
+    //       But the problem is, this adds yet another dynamic specialize that we need to do in the #modify, which would lead to the compiler generating even more of these transient struct type infos.
     Generic_Procedure_Type :: #insert -> Code {
         arguments := NewArray(ARGUMENT_TYPES.count, *Code_Declaration);
         argument_types_array_ident := make_ident("ARGUMENT_TYPES");
@@ -454,7 +455,6 @@ Closure_Caller :: struct(Closure_Type: Type) {
         array_resize(*proc_header_info.arguments, proc_info.argument_types.count);
         array_resize(*proc_header_info.returns,   proc_info.return_types.count);
         
-        // TODO: Need to replace first argument type with Closure type. 
         argument_types_array_ident := make_ident("ARGUMENT_TYPES");
         proc_header_info.arguments[0] = make_declaration("closure_expression", make_type_inst_from_ident("Code"), flags = .AUTO_VALUE_BAKE_IS_REQUIRED);
         for index: 1..proc_info.argument_types.count-1 {
